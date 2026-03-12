@@ -6,7 +6,6 @@ import 'package:get/get.dart';
 import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:string_similarity/string_similarity.dart';
-import 'package:translator_app/model/lang_response.dart';
 import 'package:translator_app/model/language.dart';
 import 'package:translator_app/model/stored_data.dart';
 
@@ -61,7 +60,9 @@ class _MyHomePageState extends State<MyHomePage> {
         },
 
         // check if the user has selected a source language, if not use the default language
-        localeId: lang, // بيسمع باللغة اللي أنت مختارها!
+        localeId: lang == '' || lang == 'Arabic' || lang == 'ar'
+            ? 'ar-SA'
+            : lang, // بيسمع باللغة اللي أنت مختارها!
       );
     }
   }
@@ -184,11 +185,20 @@ class _MyHomePageState extends State<MyHomePage> {
 
   Future<void> _findSimilar() async {
     final text = _textController.text.toLowerCase();
-    if (text.isEmpty) return;
+    if (text.isEmpty) {
+      Get.snackbar(
+        'Alert',
+        'Please enter text to find similar translations',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.orangeAccent,
+      );
+      return;
+    }
 
     similarResults.clear();
-    for (var i = 0; i < storedDataBox.length; i++) {
-      final item = await storedDataBox.getAt(i);
+
+    for (var key in storedDataBox.keys) {
+      final item = await storedDataBox.get(key);
       if (item != null) {
         double score = StringSimilarity.compareTwoStrings(
           text,
@@ -203,8 +213,34 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 
   Future<void> _speak(String text, String langCode) async {
-    await flutterTts.setLanguage(langCode);
-    await flutterTts.speak(text);
+    if (text.isEmpty) {
+      Get.snackbar(
+        'Alert',
+        'Please enter text to speak',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.orangeAccent,
+      );
+      return;
+    }
+
+    // تحسين: لو الكود جاي "ar" بس، يفضل تحويله لـ "ar-SA" لضمان العمل على معظم الأجهزة
+    String adjustedLangCode = langCode;
+    if (langCode.toLowerCase() == 'Arabic'.toLowerCase() ||
+        langCode.toLowerCase() == 'ar'.toLowerCase()) {
+      adjustedLangCode = 'ar-SA';
+    }
+
+    try {
+      await flutterTts.setLanguage(adjustedLangCode);
+      await flutterTts.setPitch(1.0); // ضبط نبرة الصوت
+      await flutterTts.setSpeechRate(0.5); // سرعة النطق (جعلها متوسطة للعربي)
+      await flutterTts.speak(text);
+      // } else {
+      //   Get.snackbar("تنبيه", "اللغة العربية غير مثبتة في محرك النطق بجهازك");
+      // }
+    } catch (e) {
+      print("TTS Error: $e");
+    }
   }
 
   // --- UI Build ---
@@ -252,6 +288,9 @@ class _MyHomePageState extends State<MyHomePage> {
                   Expanded(
                     child: DropdownMenu(
                       label: const Text('From'),
+                      enableFilter: true,
+                      enableSearch: true,
+                      requestFocusOnTap: true,
                       menuHeight: 300,
                       controller: _sourceLangController,
                       onSelected: (value) => print(
@@ -274,6 +313,9 @@ class _MyHomePageState extends State<MyHomePage> {
                   Expanded(
                     child: DropdownMenu(
                       label: const Text('To'),
+                      enableFilter: true,
+                      enableSearch: true,
+                      requestFocusOnTap: true,
                       menuHeight: 300,
                       controller: _targetLangController,
                       dropdownMenuEntries: languages,
@@ -323,10 +365,9 @@ class _MyHomePageState extends State<MyHomePage> {
                       onPressed: isListening.value
                           ? _stopListening
                           : () => _startListening(
-                              _sourceLangController.text,
-                              // (_sourceLangController.text.isEmpty)
-                              //     ? 'English' // Default to English if no source language selected
-                              //     : _sourceLangController.text,
+                              _sourceLangController.text.isEmpty
+                                  ? 'ar-SA'
+                                  : _sourceLangController.text,
                             ),
                     ),
                   ),
@@ -506,424 +547,3 @@ class _MyHomePageState extends State<MyHomePage> {
     );
   }
 }
-
-// import 'dart:async';
-
-// import 'package:flutter/material.dart';
-// import 'package:flutter_tts/flutter_tts.dart';
-// import 'package:get/get.dart';
-// import 'package:internet_connection_checker_plus/internet_connection_checker_plus.dart';
-// import 'package:string_similarity/string_similarity.dart';
-// import 'package:translator_app/model/lang_response.dart';
-// import 'package:translator_app/model/language.dart';
-// import 'package:translator_app/model/stored_data.dart';
-
-// import '../main.dart';
-// import '../service/connection_util.dart';
-// import '../service/language_service.dart';
-
-// class MyHomePage extends StatefulWidget {
-//   const MyHomePage({super.key});
-
-//   @override
-//   State<MyHomePage> createState() => _MyHomePageState();
-// }
-
-// class _MyHomePageState extends State<MyHomePage> {
-//   final languageData = LanguageData.languages;
-//   final storedData = <StoredData>[];
-//   final matchs = [].obs;
-//   final translatedText = ''.obs;
-//   late FlutterTts flutterTts;
-//   final similar = <String>[].obs;
-
-//   Future<void> loadStoredData() async {
-//     storedData.clear();
-//     // storedData.addAll(storedDataBox.values.toList());
-//     // using lazy box to load the data
-//     for (int i = 0; i < storedDataBox.length; i++) {
-//       final data = await storedDataBox.getAt(i);
-//       if (data != null) {
-//         storedData.add(data);
-//       }
-//     }
-//   }
-
-//   late final StreamSubscription subscription;
-//   final isConnected = true.obs;
-
-//   @override
-//   void initState() {
-//     // TODO: implement initState
-//     super.initState();
-//     loadStoredData();
-//     subscription = InternetConnection().onStatusChange.listen((
-//       InternetStatus status,
-//     ) {
-//       if (status == InternetStatus.connected) {
-//         isConnected.value = true;
-//         // show a snackbar when the internet is connected with retry button to check the internet connection again
-//         Get.snackbar(
-//           'Internet Connected',
-//           'You are now connected to the internet',
-//           snackPosition: SnackPosition.BOTTOM,
-//           mainButton: TextButton(
-//             onPressed: () async {
-//               if (await ConnectionUtil.isConnected()) {
-//                 Get.snackbar(
-//                   'Internet Connection Stable',
-//                   'You are now connected to the internet',
-//                   snackPosition: SnackPosition.BOTTOM,
-//                 );
-//               } else {
-//                 isConnected.value = false;
-//                 Get.snackbar(
-//                   'Internet Connection Unstable',
-//                   'You are still connected to the internet',
-//                   snackPosition: SnackPosition.BOTTOM,
-//                 );
-//               }
-//             },
-//             child: const Text('Retry'),
-//           ),
-//         );
-//       } else {
-//         isConnected.value = false;
-//         Get.snackbar(
-//           'Internet Disconnected',
-//           'You are now disconnected from the internet',
-//           snackPosition: SnackPosition.BOTTOM,
-//         );
-//       }
-//     });
-//     // translate();
-//   }
-
-//   final langService = LanguageService();
-//   // translet function
-//   Future<LangResponse> translate(
-//     String text,
-//     String sourceLang,
-//     String targetLang,
-//   ) async {
-//     LangResponse response = await langService.translate(
-//       text,
-//       sourceLang,
-//       targetLang,
-//     );
-//     print('================================');
-//     print(
-//       'translatedText ${response.responseData.translatedText}',
-//     ); // print(response.responseData.translatedText);
-//     print(response.matches.length);
-//     print('================================');
-//     return response;
-//   }
-
-//   final TextEditingController _textController = TextEditingController();
-//   final _sourceLangController = TextEditingController();
-//   final _targetLangController = TextEditingController();
-//   @override
-//   void dispose() {
-//     // TODO: implement dispose
-//     _textController.dispose();
-//     _sourceLangController.dispose();
-//     _targetLangController.dispose();
-//     super.dispose();
-//   }
-
-//   @override
-//   Widget build(BuildContext context) {
-//     final languages = languageData
-//         .map((lang) => DropdownMenuEntry(value: lang.code, label: lang.name))
-//         .toList();
-//     if (!isConnected.value) {
-//       return Scaffold(
-//         appBar: AppBar(title: const Text('Translator App')),
-//         body: Center(
-//           child: Column(
-//             mainAxisAlignment: MainAxisAlignment.center,
-//             children: [
-//               Icon(Icons.cloud_off, size: 100, color: Colors.grey),
-//               SizedBox(height: 20),
-//               Text(
-//                 'No Internet Connection',
-//                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-//               ),
-//               SizedBox(height: 10),
-//               Text(
-//                 'Please check your internet connection and try again.',
-//                 textAlign: TextAlign.center,
-//                 style: TextStyle(fontSize: 16, color: Colors.grey),
-//               ),
-//             ],
-//           ),
-//         ),
-//       );
-//     }
-//     return Scaffold(
-//       appBar: AppBar(title: const Text('Translator App')),
-//       body: Center(
-//         child: Padding(
-//           padding: const EdgeInsets.all(8.0),
-//           child: SingleChildScrollView(
-//             child: Column(
-//               mainAxisAlignment: MainAxisAlignment.center,
-//               children: [
-//                 Row(
-//                   mainAxisAlignment: MainAxisAlignment.center,
-//                   children: [
-//                     Expanded(
-//                       child: DropdownMenu(
-//                         hintText: 'Source Language',
-//                         controller: _sourceLangController,
-//                         menuHeight: 300,
-//                         requestFocusOnTap: true,
-//                         enableFilter: true,
-//                         enableSearch: true,
-
-//                         onSelected: (value) {
-//                           print('Selected source language: $value');
-//                         },
-//                         dropdownMenuEntries: languages,
-//                       ),
-//                     ),
-//                     IconButton(
-//                       icon: Icon(Icons.swap_horiz),
-//                       onPressed: () {
-//                         String temp = _sourceLangController.text;
-//                         _sourceLangController.text = _targetLangController.text;
-//                         _targetLangController.text = temp;
-//                       },
-//                     ),
-//                     SizedBox(width: 20),
-//                     DropdownMenu(
-//                       hintText: 'Target Language',
-//                       controller: _targetLangController,
-//                       menuHeight: 300,
-//                       requestFocusOnTap: true,
-//                       enableFilter: true,
-//                       enableSearch: true,
-//                       onSelected: (value) {
-//                         print('Selected target language: $value');
-//                       },
-//                       dropdownMenuEntries: languages,
-//                     ),
-//                   ],
-//                 ),
-//                 SizedBox(height: 20),
-//                 TextField(
-//                   autocorrect: true,
-//                   controller: _textController,
-//                   decoration: InputDecoration(
-//                     border: OutlineInputBorder(),
-//                     labelText: 'Enter text to translate',
-//                     // suffixIcon: speak(
-//                     //   _sourceLangController.text,
-//                     //   _textController.text,
-//                     // ),
-//                     suffixIcon: IconButton(
-//                       icon: Icon(Icons.volume_up),
-//                       onPressed: () async {
-//                         flutterTts = FlutterTts();
-//                         await flutterTts.setLanguage(
-//                           _sourceLangController.text,
-//                         );
-//                         await flutterTts.speak(_textController.text);
-//                         await flutterTts.awaitSpeakCompletion(true);
-//                         await flutterTts.stop();
-//                       },
-//                     ),
-//                   ),
-//                 ),
-
-//                 SizedBox(height: 20),
-//                 ElevatedButton(
-//                   onPressed: () async {
-//                     String text = _textController.text;
-//                     String sourceLang = _sourceLangController.text;
-//                     String targetLang = _targetLangController.text;
-//                     // handeling empty fields
-//                     if (text.isEmpty ||
-//                         sourceLang.isEmpty ||
-//                         targetLang.isEmpty) {
-//                       Get.snackbar('Error', 'Please fill all fields');
-//                       return;
-//                     }
-//                     if (sourceLang == targetLang) {
-//                       Get.snackbar(
-//                         'Error',
-//                         'Source and target languages cannot be the same',
-//                       );
-//                       return;
-//                     }
-//                     // check if the translation is already stored in hive
-//                     final stored = storedData.firstWhere(
-//                       (element) =>
-//                           element.text == text &&
-//                           element.sourceLang == sourceLang &&
-//                           element.targetLang == targetLang,
-//                       orElse: () => StoredData.empty(),
-//                     );
-//                     // if the translation is already stored in hive, use it instead of calling the api
-//                     if (stored.text.isNotEmpty) {
-//                       translatedText.value = stored.translatedText;
-//                       matchs.value = stored.matchs;
-//                       print('===============================');
-//                       print(
-//                         'Stored data found in hive, using it instead of calling the api',
-//                       );
-//                       print('===============================');
-//                       return;
-//                     } else {
-//                       final response = await translate(
-//                         text,
-//                         sourceLang,
-//                         targetLang,
-//                       );
-//                       final newStoredData = StoredData(
-//                         sourceLang: sourceLang,
-//                         targetLang: targetLang,
-//                         text: text,
-//                         translatedText: response.responseData.translatedText,
-//                         matchs: response.matches
-//                             .map((e) => e.translation.toString())
-//                             .toList(),
-//                       );
-//                       await storedDataBox.add(newStoredData);
-//                       storedData.add(newStoredData);
-//                       print('stored data added to hive ==========');
-//                       translatedText.value =
-//                           response.responseData.translatedText;
-//                       matchs.value = response.matches
-//                           .map((e) => e.translation.toString())
-//                           .toList();
-//                     }
-//                   },
-//                   child: Text('Translate'),
-//                 ),
-
-//                 SizedBox(height: 20),
-//                 Text(
-//                   'Translated Text:',
-//                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-//                 ),
-//                 Obx(
-//                   () => ListTile(
-//                     title: Text(translatedText.value),
-//                     trailing: speak(
-//                       _targetLangController.text,
-//                       translatedText.value,
-//                     ),
-//                   ),
-//                 ),
-//                 SizedBox(height: 20),
-//                 Text(
-//                   'Matches:',
-//                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-//                 ),
-//                 Obx(
-//                   () => ListView.builder(
-//                     shrinkWrap: true,
-//                     physics: NeverScrollableScrollPhysics(),
-//                     itemCount: matchs.length,
-//                     itemBuilder: (context, index) {
-//                       return ListTile(
-//                         title: Text(matchs[index]),
-//                         trailing: speak(
-//                           _targetLangController.text,
-//                           matchs[index],
-//                         ),
-//                       );
-//                     },
-//                   ),
-//                 ),
-//                 TextButton(
-//                   onPressed: () async {
-//                     String text = _textController.text;
-//                     if (text.isEmpty) {
-//                       Get.snackbar(
-//                         'Error',
-//                         'Please enter text to find similar',
-//                       );
-//                       return;
-//                     }
-//                     StringSimilarity stringSimilarity = StringSimilarity();
-//                     final similarData = storedData
-//                         .where(
-//                           (element) =>
-//                               StringSimilarity.compareTwoStrings(
-//                                 text.toLowerCase(),
-//                                 element.text.toLowerCase(),
-//                               ) >
-//                               0.5, // you can adjust the threshold as needed
-//                         )
-//                         .toList();
-//                     similar.clear();
-//                     similar.addAll(
-//                       similarData.map(
-//                         (e) =>
-//                             'From : ${e.sourceLang}, To : ${e.targetLang}, \nText: ${e.text}, \nTranslated Text: ${e.translatedText}, \nMatches: ${e.matchs.join(', ')}\n-----------------------------',
-//                       ),
-//                     );
-//                   },
-//                   child: Text('Show similar translations'),
-//                 ),
-//                 Text(
-//                   'Similar Translations:',
-//                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-//                 ),
-
-//                 Obx(
-//                   () => FutureBuilder<List<String>>(
-//                     // never scrollable and shrinkwrap the listview to avoid overflow error
-//                     future: Future.value(similar.toList()),
-//                     builder: (context, snapshot) {
-//                       if (snapshot.connectionState == ConnectionState.waiting) {
-//                         return CircularProgressIndicator();
-//                       } else if (snapshot.hasError) {
-//                         return Text('Error: ${snapshot.error}');
-//                       } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-//                         return Text('No similar translations found');
-//                       } else {
-//                         final similarList = snapshot.data!;
-//                         return ListView.builder(
-//                           physics: NeverScrollableScrollPhysics(),
-//                           shrinkWrap: true,
-//                           itemCount: similarList.length,
-//                           itemBuilder: (context, index) {
-//                             // get the similar for the current targetLangController only
-//                             if (similarList[index].contains(
-//                               'To : ${_targetLangController.text}',
-//                             )) {
-//                               return ListTile(title: Text(similarList[index]));
-//                             }
-//                             return SizedBox.shrink();
-//                           },
-//                         );
-//                       }
-//                     },
-//                   ),
-//                 ),
-//                 SizedBox(height: 200),
-//               ],
-//             ),
-//           ),
-//         ),
-//       ),
-//     );
-//   }
-
-//   IconButton speak(String lang, String text) {
-//     return IconButton(
-//       icon: Icon(Icons.volume_up),
-//       onPressed: () async {
-//         flutterTts = FlutterTts();
-//         await flutterTts.setLanguage(lang);
-//         await flutterTts.speak(text);
-//         await flutterTts.awaitSpeakCompletion(true);
-//         await flutterTts.stop();
-//       },
-//     );
-//   }
-// }

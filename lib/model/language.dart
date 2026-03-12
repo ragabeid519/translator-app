@@ -7,7 +7,7 @@ class Language {
 
 class LanguageData {
   static List<Language> languages = [
-    Language(name: 'Arabic', code: 'ar'),
+    Language(name: 'Arabic', code: 'ar-SA'),
     Language(name: 'English', code: 'en'),
     Language(name: 'French', code: 'fr'),
     Language(name: 'Spanish', code: 'es'),
