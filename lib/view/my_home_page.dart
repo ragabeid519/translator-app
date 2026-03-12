@@ -105,6 +105,12 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 
   // --- Logic Methods ---
+  // --- Logic Methods ---
+
+  // دالة إنشاء مفتاح فريد للبحث اللحظي (Smart Key)
+  String _generateKey(String text, String from, String to) {
+    return "${from}_${to}_${text.trim().toLowerCase()}".replaceAll(" ", "_");
+  }
 
   Future<void> _handleTranslation() async {
     final text = _textController.text.trim();
@@ -123,9 +129,11 @@ class _MyHomePageState extends State<MyHomePage> {
 
     isLoading.value = true;
 
+    final key = _generateKey(text, sLang, tLang);
+
     try {
-      // 1. Check Hive First (Offline Cache)
-      StoredData? cached = await _findInCache(text, sLang, tLang);
+      // 1. Check Hive First (Offline Cache) O(1) with Smart Key
+      StoredData? cached = await storedDataBox.get(key);
 
       if (cached != null) {
         translatedText.value = cached.translatedText;
@@ -151,7 +159,7 @@ class _MyHomePageState extends State<MyHomePage> {
           translatedText: translatedText.value,
           matchs: matches.toList(),
         );
-        await storedDataBox.add(newData);
+        await storedDataBox.put(key, newData);
       }
     } catch (e) {
       Get.snackbar(
@@ -163,24 +171,6 @@ class _MyHomePageState extends State<MyHomePage> {
     } finally {
       isLoading.value = false;
     }
-  }
-
-  Future<StoredData?> _findInCache(
-    String text,
-    String sLang,
-    String tLang,
-  ) async {
-    // نستخدم keys.toList() لضمان عدم تحميل كل الـ Box في الرام مرة واحدة
-    for (var i = 0; i < storedDataBox.length; i++) {
-      final item = await storedDataBox.getAt(i);
-      if (item != null &&
-          item.text.toLowerCase() == text.toLowerCase() &&
-          item.sourceLang == sLang &&
-          item.targetLang == tLang) {
-        return item;
-      }
-    }
-    return null;
   }
 
   Future<void> _findSimilar() async {
@@ -208,7 +198,7 @@ class _MyHomePageState extends State<MyHomePage> {
           similarResults.add(item);
         }
       }
-      if (similarResults.length >= 5) break; // Limit for performance
+      if (similarResults.length >= 10) break; // Limit for performance
     }
   }
 

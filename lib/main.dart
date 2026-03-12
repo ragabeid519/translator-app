@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:translator_app/model/stored_data.dart';
 import 'view/my_home_page.dart';
+import 'view/splash_page.dart';
 
 void main() async {
   await initHive();
@@ -48,7 +49,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return GetMaterialApp(
       debugShowCheckedModeBanner: false,
-      home: MyHomePage(),
+      home: const SplashPage(),
     );
   }
 }
